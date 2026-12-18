@@ -1,7 +1,7 @@
-# Writeup: Asucar (The Hackers Labs)
+# Writeup: Asucar (DockerLabs)
 
 > **Información del Laboratorio**
-> - **Plataforma:** Dockerlabs 
+> - **Plataforma:** DockerLabs 
 > - **Nombre de la Máquina:** Asucar 
 > - **Dificultad:** Medio 
 > - **Sistema Operativo:** Linux (Debian) 

@@ -4,7 +4,6 @@
 
 <p align="center">
   <img alt="DockerLabs" src="https://img.shields.io/badge/DockerLabs-1668AC?style=flat-square">
-  <img alt="The Hackers Labs" src="https://img.shields.io/badge/The_Hackers_Labs-243447?style=flat-square">
   <img alt="Markdown" src="https://img.shields.io/badge/Markdown-20232A?style=flat-square&amp;logo=markdown&amp;logoColor=white">
 </p>
 
@@ -21,11 +20,11 @@ Aquí documento los retos de ciberseguridad que resuelvo en entornos controlados
 
 | Writeup | Plataforma | Tema principal |
 | --- | --- | --- |
-| [Banking](Docker%20Labs/Banking/APK.md) | DockerLabs | Análisis de una aplicación Android y control de acceso a recursos de usuario (IDOR) |
-| [Webinarshop](Docker%20Labs/Webinarshop/Bypass%20MFA.md) | DockerLabs | Inyección SQL y autenticación multifactor (MFA) |
-| [CookiePress](Docker%20Labs/CookiePress/Login%20Bypass.md) | DockerLabs | Autenticación en WordPress y seguridad de sus complementos |
-| [Asucar](Docker%20Labs/Asucar/Plugin%20Site%20Editor.md) | The Hackers Labs | Acceso a archivos locales desde el complemento Site Editor de WordPress |
-| [Flynn](Docker%20Labs/Flynn/SSH%20Hydra.md) | DockerLabs | Análisis de información expuesta en una imagen y seguridad del acceso SSH |
+| [Banking](dockerlabs/banking/) | DockerLabs | Análisis de una aplicación Android y control de acceso a recursos de usuario (IDOR) |
+| [Webinarshop](dockerlabs/webinarshop/) | DockerLabs | Inyección SQL y autenticación multifactor (MFA) |
+| [CookiePress](dockerlabs/cookiepress/) | DockerLabs | Autenticación en WordPress y seguridad de sus complementos |
+| [Asucar](dockerlabs/asucar/) | DockerLabs | Acceso a archivos locales desde el complemento Site Editor de WordPress |
+| [Flynn](dockerlabs/flynn/) | DockerLabs | Análisis de información expuesta en una imagen y seguridad del acceso SSH |
 
 ## Qué aprendí al comparar los casos
 

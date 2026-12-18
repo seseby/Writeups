@@ -1,4 +1,4 @@
-# # Write-up: Webinarshop — DockerLabs
+# Write-up: Webinarshop — DockerLabs
 
 > **Información del Laboratorio**
 > - **Plataforma:** DockerLabs / BunkerLabs
