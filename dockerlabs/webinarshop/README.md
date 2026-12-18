@@ -1,217 +1,105 @@
-# Write-up: Webinarshop — DockerLabs
+# Webinarshop
 
-> **Información del Laboratorio**
-> - **Plataforma:** DockerLabs / BunkerLabs
-> - **Nombre de la Máquina:** Webinarshop
-> - **Dificultad:** Media 
-> - **Sistema Operativo:** Linux (Debian)
-> - **Servicio expuesto:** HTTP (puerto 80)
-> - **Tecnologías identificadas:** Burp Suite, sqlmap, aplicación web y base de datos SQL
-> - **Vulnerabilidad principal:** CWE-89 / OWASP A03:2021, OWASP A07:2021
-> - **Técnicas clave:** Interceptación de tráfico HTTP, SQL Injection mediante la cabecera User-Agent, extracción de credenciales, bypass de MFA y manipulación de respuestas HTTP.
+**DockerLabs / BunkerLabs · Linux · Dificultad media**
 
-![Descripción de la imagen](assets/imagen1.png)
+| Ficha | Detalle |
+| --- | --- |
+| Entorno | Reto autorizado de BunkerLabs |
+| Área | Inyección SQL y autenticación multifactor |
+| Alcance | Máquina Webinarshop del laboratorio |
 
----
+## Resumen ejecutivo
 
-## Resumen Ejecutivo
+En Webinarshop comprobé que una inyección SQL exponía registros de usuarios y que el flujo de segundo factor permitía llegar al panel administrativo sin completar correctamente la verificación. La vista final mostraba las cuentas registradas y sus roles.
 
-En la máquina Webinarshop se identificó una cadena de ataque que combina una inyección SQL en la cabecera User-Agent con un bypass del segundo factor de autenticación (MFA). La explotación permitió extraer credenciales de usuarios, obtener acceso a la cuenta administrativa y consultar información de las compras de los usuarios.
+<details>
+<summary>Ficha del reto</summary>
 
----
+![Ficha de Webinarshop en BunkerLabs](assets/imagen1.png)
 
-## 1. Reconocimiento y Enumeración
+</details>
 
-### Identificación de la aplicación web
+**Índice** · [Reconocimiento](#reconocimiento) · [Exposición de datos](#exposición-de-datos) · [Verificación del segundo factor](#verificación-del-segundo-factor) · [Impacto y límites](#impacto-y-límites) · [Perspectiva defensiva](#perspectiva-defensiva) · [Lecciones aprendidas](#lecciones-aprendidas)
 
-Tras desplegar la máquina Webinarshop en DockerLabs, se accedió a la aplicación web y se comprobó que se trataba de una tienda online de juguetes para mascotas.
+## Reconocimiento
 
-![Descripción de la imagen](assets/imagen2.png)
-### 1.1. Creación de una cuenta de usuario
+Creé una cuenta de prueba en la tienda Patitas Felices. Desde el área personal revisé el tráfico HTTP con Burp Suite. El análisis se centró en el tratamiento de los datos enviados por el navegador y en los controles de acceso al panel.
 
-Antes de comenzar las pruebas, se creó una cuenta de usuario para interactuar con la aplicación como un usuario legítimo y analizar su funcionamiento.
+<details>
+<summary>Ver evidencias de reconocimiento (3)</summary>
 
-Esto permitió acceder al área personal y observar las peticiones HTTP generadas durante la navegación y el inicio de sesión.
+![Portada de la tienda Patitas Felices](assets/imagen2.png)
 
-![Descripción de la imagen](assets/imagen3.png)
+![Área personal de la cuenta registrada para la prueba](assets/imagen3.png)
 
-### 1.2. Interceptación del tráfico con Burp Suite
+![Historial de tráfico de la aplicación en Burp Suite](assets/imagen4.png)
 
-Se utilizó Burp Suite para interceptar y analizar las comunicaciones entre el navegador y el servidor. Para ello, se empleó el navegador Chromium integrado en Burp Suite, evitando configuraciones adicionales del proxy.
+</details>
 
-Tras iniciar sesión co**n** la cuenta creada, se accedió a **Proxy → HTTP history** y se localizó la petición `GET /cuenta`.
+## Exposición de datos
 
-A continuación, se inspeccionaron sus cabeceras HTTP para analizar la información enviada al servidor e identificar posibles puntos de entrada susceptibles de ser vulnerables.
+En las notas de la práctica identifiqué la cabecera `User-Agent` como origen de la inyección SQL. El análisis con sqlmap identificó SQLite y mostró siete tablas. Pude consultar registros de usuarios que incluían información de autenticación.
 
-![Descripción de la imagen](assets/imagen4.png)
+La aplicación aceptó las credenciales de la cuenta administrativa en el primer paso y presentó una segunda comprobación. En ese punto todavía faltaba determinar qué protegía el segundo factor.
 
----
+![Pantalla de verificación en dos pasos](assets/imagen11.png)
 
-## 2. Análisis y Explotación de la SQL Injection
+<details>
+<summary>Ver evidencias de exposición de datos (6)</summary>
 
-### Análisis de la petición HTTP
+![Cabecera User-Agent de una petición del navegador](assets/imagen5.png)
 
-Tras inspeccionar la petición `GET /cuenta` en Burp Suite, se decidió analizar la cabecera `User-Agent` como posible punto de entrada para una inyección SQL.
+![Solicitud HTTP guardada para el análisis del laboratorio](assets/imagen6.png)
 
-Esta cabecera forma parte de la petición HTTP enviada por el navegador y puede convertirse en un vector de ataque si la aplicación incorpora su contenido directamente en una consulta SQL sin validarlo ni parametrizarlo correctamente.
+![Identificación de SQLite como motor de datos](assets/imagen7.png)
 
-![Descripción de la imagen](assets/imagen5.png)
+![Relación de siete tablas de la aplicación](assets/imagen8.png)
 
-### 2.1. Preparación de la petición para sqlmap
+![Registros de la tabla de usuarios en el entorno de prueba](assets/imagen9.png)
 
-Para analizar la petición con `sqlmap`, se guardó en un archivo de texto la petición HTTP capturada en Burp Suite, conservando sus cabeceras y los datos necesarios para reproducir la solicitud.
+![Pantalla de inicio de sesión de la tienda](assets/imagen10.png)
 
-Este método permite a `sqlmap` utilizar una petición real de la aplicación durante las pruebas, en lugar de tener que reconstruir manualmente todos sus componentes.
+</details>
 
-El archivo resultante se utilizó como entrada para la herramienta.
+## Verificación del segundo factor
 
-![Descripción de la imagen](assets/imagen6.png)
+Registré una respuesta de verificación fallida. Durante la prueba de manipulación de la respuesta en el cliente, la aplicación pasó al área de administración. La vista final mostró el listado de usuarios, sus roles y sus fechas de alta.
 
-### 2.2. Detección, explotación de la inyección SQL  
+El resultado indica que el flujo permitió consultar información restringida. Sin los registros internos del servidor no puedo precisar en qué momento se concedieron los permisos ni qué comprobación faltó en cada operación.
 
-Se utilizó `sqlmap` para comprobar si la cabecera `User-Agent` era vulnerable a una inyección SQL y determinar el alcance de la vulnerabilidad.
+![Panel de administración con usuarios, roles y fechas de alta](assets/imagen15.png)
 
-```bash
-sqlmap -r peticion.txt --dbs -p "User-Agent" --batch 
-```
+<details>
+<summary>Ver evidencias de verificación del segundo factor (3)</summary>
 
-![Descripción de la imagen](assets/imagen7.png)
+![Petición de verificación y respuesta de error del segundo factor](assets/imagen12.png)
 
-Descubrimos que la base de datos era SQLite así que seguimos atacando pero ahora sabiendo a que base de datos corresponde. 
+![Configuración de la prueba de respuesta en Burp Suite](assets/imagen13.png)
 
-```bash
-sqlmap -r peticion.txt -p "User-Agent" --level=3 --risk=2 --dbms=sqlite --tables
-```
+![Área personal con identidad administrativa](assets/imagen14.png)
 
-Las pruebas confirmaron la presencia de una inyección SQL a través de la cabecera `User-Agent`. A partir de este punto de entrada, fue posible consultar información almacenada en la base de datos de la aplicación.
+</details>
 
-![Descripción de la imagen](assets/imagen8.png)
+## Impacto y límites
 
-### 2.3. Extracción de credenciales
+Las notas de la sesión también recogen la consulta de compras. La captura final acredita directamente el acceso al listado de usuarios. Para documentar el alcance sobre pedidos haría falta una evidencia específica de esa vista. No comprobé modificaciones de pedidos.
 
-Una vez identificada la vulnerabilidad, se utilizó `sqlmap` para extraer las credenciales de los usuarios registrados en la aplicación, entre ellas las correspondientes a la cuenta administrativa.
+## Perspectiva defensiva
 
-La información obtenida permitió continuar con la siguiente fase del laboratorio: intentar acceder a la cuenta del administrador utilizando las credenciales recuperadas.
+| Objetivo | Medida propuesta |
+| --- | --- |
+| Prevención | Parametrizar las consultas, incluidas las que registran cabeceras HTTP. Exigir en el servidor que la sesión haya superado el segundo factor antes de autorizar operaciones administrativas. |
+| Detección | Correlacionar errores de base de datos, verificaciones fallidas y accesos al panel con el mismo identificador de sesión anonimizado. |
+| Respuesta | Invalidar las sesiones afectadas, restablecer las credenciales expuestas y revisar qué datos consultó cada cuenta. |
 
-```bash
-sqlmap -r peticion.txt -p "User-Agent" --level=3 --risk=2 --dbms=sqlite --batch -dump -T users
-```
+**Cómo comprobaría la corrección.** Revisaría que las cabeceras se procesen como datos. Con una sesión pendiente del segundo factor, el servidor debería denegar el listado de usuarios, incluso si la interfaz muestra el panel. Una sesión administrativa verificada debería conservar el acceso.
 
-![Descripción de la imagen](assets/imagen9.png)
----
+## Lecciones aprendidas
 
-## 3. Acceso a la Cuenta Administrativa
+Separé el resultado de cada control. La exposición de credenciales explicaba el primer paso. Para evaluar el MFA tuve que comprobar qué información quedaba disponible después de la verificación fallida.
 
-### Inicio de sesión con las credenciales obtenidas
-
-Tras extraer las credenciales mediante la inyección SQL, se utilizaron las correspondientes a la cuenta administrativa para intentar iniciar sesión en Webinarshop.
-
-La aplicación reconoció las credenciales y permitió avanzar al siguiente paso del proceso de autenticación. Sin embargo, antes de completar el acceso, solicitó un segundo factor de autenticación (MFA).
-
-![Descripción de la imagen](assets/imagen10.png)
-
-
-### 3.1. Identificación del segundo factor de autenticación (MFA)
-
-Durante el proceso de inicio de sesión, se comprobó que conocer la contraseña del administrador no era suficiente para completar la autenticación, ya que la aplicación solicitaba un código OTP como segundo factor.
-
-Este comportamiento impedía acceder directamente al panel administrativo utilizando únicamente las credenciales extraídas. Por ello, se continuó analizando el intercambio de peticiones y respuestas HTTP con Burp Suite para estudiar cómo se validaba el código.
-
-![Descripción de la imagen](assets/imagen11.png)
+**Prácticas relacionadas en mi homelab** · [Monitorización con Wazuh](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/docs/06-wazuh-siem.md) · [Análisis de incidentes](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/incident-reports/web-exposure.md)
 
 ---
 
-## 4. Bypass del MFA mediante Manipulación de Respuestas
-
-### Interceptación de la verificación del OTP
-
-Una vez identificada la solicitud del segundo factor de autenticación, se introdujo un código OTP incorrecto para observar cómo respondía la aplicación ante un intento de verificación fallido.
-
-Se utilizó Burp Suite para interceptar y analizar la respuesta HTTP del servidor, prestando especial atención a los datos devueltos durante la validación del código.
-
-![Descripción de la imagen](assets/imagen12.png)
-
-### 4.1. Configuración de Match and Replace en Burp Suite
-
-Para comprobar si era posible alterar el comportamiento del proceso de autenticación, se configuró una regla de **Match and Replace** en Burp Suite para modificar la respuesta interceptada, sustituyendo el valor `true` por  `false` en el contexto de la verificación del OTP.
-
-Después de activar la regla, se repitió el intento de autenticación para comprobar si la aplicación aceptaba la respuesta modificada.
-
-Esta prueba permitió verificar si el acceso dependía de la información manipulable que recibía el navegador, en lugar de una validación de autenticación aplicada de forma segura en el servidor.
-
-![Descripción de la imagen](assets/imagen13.png)
-### 4.2. Verificación del acceso administrativo
-
-Tras aplicar la modificación, se comprobó que la aplicación permitía completar el proceso de autenticación y acceder al panel administrativo.
-
-Desde este panel fue posible consultar información de las compras de los usuarios, demostrando el impacto de la vulnerabilidad sobre la confidencialidad de los datos de la aplicación.
-
-La combinación de la extracción de credenciales mediante SQL Injection y la manipulación de la respuesta del MFA permitió completar la cadena de ataque del laboratorio.
-
-![Descripción de la imagen](assets/imagen14.png)
-
-![Descripción de la imagen](assets/imagen15.png)
----
-
-## 5. Mitigaciones
-
-### 5.1. Prevención de inyecciones SQL
-
-La vulnerabilidad identificada en Webinarshop permitía ejecutar una inyección SQL a través de la cabecera `User-Agent`, lo que hizo posible extraer credenciales almacenadas en la base de datos.
-
-Para prevenir este tipo de ataques, se recomienda aplicar las siguientes medidas:
-
-- **Consultas parametrizadas:** utilizar consultas preparadas (_prepared statements_) para separar los datos proporcionados por el usuario de las instrucciones SQL.
-    
-- **Validación de entradas:** validar los datos recibidos desde las peticiones HTTP, incluidas las cabeceras, sin depender únicamente de filtros de caracteres.
-    
-- **Principio de mínimo privilegio:** limitar los permisos de la cuenta de base de datos a las operaciones estrictamente necesarias para el funcionamiento de la aplicación.
-    
-- **Protección de credenciales:** almacenar las contraseñas mediante funciones de hash diseñadas para contraseñas, como Argon2id o bcrypt, junto con las medidas de protección adecuadas.
-    
-- **Gestión segura de errores:** evitar que los mensajes de error de la base de datos revelen información interna de la aplicación.
-
-### 5.2. Validación segura del MFA
-
-Durante el laboratorio se comprobó que modificar la respuesta HTTP relacionada con la validación del OTP podía permitir completar el acceso administrativo.
-
-Para evitar esta vulnerabilidad, la aplicación debe aplicar las siguientes medidas:
-
-- **Validación en el servidor:** verificar el código OTP en el backend y no confiar en valores booleanos enviados o modificados en el cliente.
-    
-- **Control de la sesión:** crear o autorizar una sesión autenticada únicamente después de validar correctamente las credenciales y el segundo factor.
-    
-- **Protección de las respuestas HTTP:** diseñar el flujo de autenticación para que modificar una respuesta en el navegador o en un proxy no permita obtener privilegios adicionales. La seguridad debe depender de las comprobaciones del servidor, no de ocultar o proteger la respuesta.
-    
-- **Limitación de intentos:** establecer límites de intentos de verificación del OTP y aplicar medidas contra los ataques de fuerza bruta.
-    
-- **Registro y monitorización:** registrar los intentos de autenticación fallidos y los accesos administrativos para facilitar la detección de comportamientos sospechosos.
----
-
-## 6. Conclusiones y Lecciones Aprendidas
-
-El análisis de la máquina Webinarshop de DockerLabs permitió identificar y explotar una cadena de vulnerabilidades que afectaba tanto a la base de datos como al proceso de autenticación de la aplicación web.
-
-En primer lugar, se utilizó `sqlmap` para detectar y explotar una inyección SQL a través de la cabecera `User-Agent`. Esta vulnerabilidad permitió extraer las credenciales de los usuarios registrados, incluidas las de la cuenta administrativa.
-
-Posteriormente, al iniciar sesión con las credenciales obtenidas, se identificó un segundo factor de autenticación (MFA). Mediante Burp Suite, se analizó la respuesta HTTP de la verificación del OTP y se comprobó que su manipulación permitía completar el proceso de autenticación y acceder al panel administrativo.
-
-Este laboratorio permitió poner en práctica los siguientes conocimientos:
-
-- **Reconocimiento web:** análisis de una aplicación y de sus peticiones HTTP.
-    
-- **Análisis de tráfico:** utilización de Burp Suite para interceptar y estudiar las comunicaciones entre el cliente y el servidor.
-    
-- **SQL Injection:** detección y explotación de una vulnerabilidad mediante `sqlmap`.
-    
-- **Análisis de autenticación:** identificación de fallos en la implementación de un segundo factor de autenticación.
-    
-- **Manipulación de respuestas HTTP:** utilización de Match and Replace para comprobar el impacto de confiar en datos controlables desde el cliente.
-    
-- **Mitigación de vulnerabilidades:** identificación de medidas correctivas para proteger la base de datos y el proceso de autenticación.
-    
-
-En conclusión, Webinarshop demuestra cómo la combinación de varias vulnerabilidades puede provocar un compromiso importante de una aplicación web. La prevención requiere consultas SQL parametrizadas, una gestión segura de las credenciales y una validación del proceso de autenticación realizada íntegramente en el servidor.
-
-
----
+Anterior · [Banking](../banking/) | [Todos los writeups](../../README.md) | Siguiente · [CookiePress](../cookiepress/)

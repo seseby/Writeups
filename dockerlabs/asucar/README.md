@@ -1,196 +1,106 @@
-# Writeup: Asucar (DockerLabs)
+# Asucar
 
-> **Información del Laboratorio**
-> - **Plataforma:** DockerLabs 
-> - **Nombre de la Máquina:** Asucar 
-> - **Dificultad:** Medio 
-> - **Sistema Operativo:** Linux (Debian) 
-> - **Técnicas clave:** Enumeración de Plugins en WordPress , Local File Inclusion (LFI), Fuerza Bruta a SSH, Escalada de Privilegios con Sudo Puttygen 
+**DockerLabs · Linux · Dificultad media**
 
-![Descripción de la imagen](assets/imagen1.png)
----
----
-## Resumen Ejecutivo
+| Ficha | Detalle |
+| --- | --- |
+| Entorno | Reto autorizado de DockerLabs |
+| Área | WordPress, acceso SSH y privilegios locales |
+| Alcance | Máquina Asucar del laboratorio |
 
-Durante la auditoría del laboratorio Asucar identifiqué una vulnerabilidad de inclusión local de archivos (LFI) en el plugin Site Editor de WordPress. La lectura de /etc/passwd permitió identificar un usuario del sistema, que utilicé para obtener acceso inicial por SSH mediante una contraseña débil. Finalmente, una configuración insegura de sudoers que permitía ejecutar puttygen como root sin contraseña facilitó la escalada hasta el superusuario.
+## Resumen ejecutivo
 
----
+Identifiqué tres fallos que se encadenaron en Asucar. WordPress permitió leer un archivo local, una cuenta aceptó una contraseña débil y una regla de sudo concedió permisos excesivos. La comprobación final mostró una sesión como `root`.
 
-## 1. Reconocimiento y Enumeración
+<details>
+<summary>Ficha del reto</summary>
 
-### Escaneo de Servicios (Nmap)
+![Ficha de Asucar en DockerLabs](assets/imagen1.png)
 
-Realizamos un escaneo de puertos sobre la dirección objetivo (`172.17.0.2`):
+</details>
 
-```bash
-sudo nmap -sS -sV -sC -Pn -n -vvv -T5 -p- 172.17.0.2
-```
+**Índice** · [Reconocimiento](#reconocimiento) · [Exposición de archivos](#exposición-de-archivos) · [Acceso inicial](#acceso-inicial) · [Privilegios e impacto](#privilegios-e-impacto) · [Perspectiva defensiva](#perspectiva-defensiva) · [Lecciones aprendidas](#lecciones-aprendidas)
 
-**Puertos abiertos identificados:**
-- **22/TCP:** OpenSSH 9.2p1 (Debian) 
-- **80/TCP:** Apache httpd 2.4.59 (Debian) — **WordPress 6.5.3** (Título: *Asucar Moreno*) 
-![Descripción de la imagen](assets/imagen2.png)
+## Reconocimiento
 
----
+El servidor Debian ofrecía SSH y un sitio WordPress bajo Apache. WPScan no identificó complementos en la primera revisión. Al leer el código de la página encontré una referencia a Site Editor. El archivo informativo del complemento indicaba la versión estable 1.1.
 
-### Fuzzing Web (Gobuster)
+![Archivo informativo de Site Editor con la etiqueta estable 1.1](assets/imagen6.png)
 
-Ejecutamos `gobuster` para mapear la estructura de directorios del servidor web:
+<details>
+<summary>Ver evidencias de reconocimiento (4)</summary>
 
-```bash
-gobuster dir \
-  -u http://172.17.0.2/ \
-  -w /usr/share/wordlists/dirb/common.txt \
-  -k \
-  -x html,js,css,json,txt,bak,old,zip
-```
+![Servicios SSH y HTTP identificados en Debian](assets/imagen2.png)
 
-**Rutas detectadas:**
-- `/wordpress/` (Status: 301) 
-- `/wp-admin/` (Status: 301) 
-- `/wp-content/` (Status: 301) 
-- `/wp-includes/` (Status: 301)
+![Rutas web y códigos HTTP observados](assets/imagen3.png)
 
-![Descripción de la imagen](assets/imagen3.png)
+![WPScan informa de que no ha encontrado complementos](assets/imagen4.png)
 
-###  WordPress Security Scanner
+![Referencia a Site Editor en el código de la página](assets/imagen5.png)
 
-Ejecutamos un escaneo para ver si el WordPress tiene algún plugin:
+</details>
 
-```
- wpscan --url http://172.17.0.2/ -e p
-```
+## Exposición de archivos
 
-![Descripción de la imagen](assets/imagen4.png)
+Relacioné el comportamiento del complemento con [CVE-2018-7422](https://nvd.nist.gov/vuln/detail/CVE-2018-7422). La respuesta web contenía entradas de `/etc/passwd`. Esto confirmó la lectura de un archivo local y reveló nombres de cuentas. La contraseña utilizada después no procedía de ese archivo.
 
----
+<details>
+<summary>Ver evidencias de exposición de archivos (3)</summary>
 
-## 2.  Análisis de Vulnerabilidades
+![Referencia pública sobre la inclusión de archivos en Site Editor](assets/imagen7.png)
 
-### Detección del Plugin en WordPress
+![Fragmento de la referencia técnica consultada](assets/imagen8.png)
 
-La herramienta de escaneo de WordPress no reporta plugins mediante auditoría pasiva predeterminada. Inspeccionando manualmente las referencias del código fuente HTML de la página principal, se detectan recursos del plugin **site-editor**:
+![Respuesta web con entradas de cuentas del sistema](assets/imagen9.png)
 
-![Descripción de la imagen](assets/imagen5.png)
+</details>
 
-```html
-<link id="general-css" rel="stylesheet" href="http://asucar.dl/wp-content/plugins/site-editor/framework/assets/css/general.min.css?ver=1.1" media="all">
-```
+## Acceso inicial
 
-Al verificar el archivo `readme.txt` del plugin en `/wp-content/plugins/site-editor/readme.txt`, confirmamos la versión instalada:
+La prueba de autenticación mostró que una de las cuentas aceptaba una contraseña débil. La sesión SSH confirmó que podía iniciar sesión como usuario local. En ese momento aún no tenía privilegios de administración.
 
-**Versión confirmada:** `Stable tag: 1.1` .
-![Descripción de la imagen](assets/imagen6.png)
----
+<details>
+<summary>Ver evidencias de acceso inicial (2)</summary>
 
-### Inclusión Local de Archivos (LFI - CVE-2018-7422)
+![Resultado de la comprobación de credenciales de laboratorio](assets/imagen10.png)
 
-El plugin **Site Editor v1.1** contiene una vulnerabilidad de LFI en su controlador AJAX (CVE-2018-7422).
-![Descripción de la imagen](assets/imagen7.png)
+![Sesión SSH inicial de la cuenta sin privilegios](assets/imagen11.png)
 
-A través del parámetro `ajax_path` consultamos la ruta `/etc/passwd` para auditar las cuentas del sistema.
-![Descripción de la imagen](assets/imagen8.png)
+</details>
 
-**Resultado:**
-Obtenemos el listado de usuarios del sistema, confirmando la existencia de la cuenta **`curiosito`** (UID 1000).
+## Privilegios e impacto
 
-![Descripción de la imagen](assets/imagen9.png)
+La revisión de permisos mostró que la cuenta podía ejecutar PuTTYgen mediante sudo sin volver a autenticarse. Esa autorización permitía modificar archivos protegidos. La segunda sesión y el resultado de `whoami` confirmaron el acceso como superusuario.
 
+![Resultado de whoami con identidad root](assets/imagen15.png)
 
----
+<details>
+<summary>Ver evidencias de privilegios e impacto (3)</summary>
 
-## 3.  Acceso Inicial
+![Registro de generación de una clave durante la práctica](assets/imagen13.png)
 
-### Autenticación por Fuerza Bruta (SSH)
+![Registro de la operación privilegiada con PuTTYgen](assets/imagen14.png)
 
-Con el nombre de usuario auditado (`curiosito`), se realiza la prueba de autenticación contra el servicio SSH utilizando la herramienta de diccionario sobre la lista `rockyou.txt`:
+![Segunda sesión SSH con identidad de superusuario](assets/imagen12.png)
 
-```bash
-hydra -l curiosito -P /usr/share/wordlists/rockyou.txt 172.17.0.2 ssh
-```
+</details>
 
-**Credenciales identificadas:**
-- **Usuario:** `curiosito` 
-- **Contraseña:** `password1` 
-![Descripción de la imagen](assets/imagen10.png)
----
+## Perspectiva defensiva
 
-### Infiltración SSH
+| Objetivo | Medida propuesta |
+| --- | --- |
+| Prevención | Retirar el complemento vulnerable, exigir claves SSH y limitar sudo a operaciones concretas que requiera cada cuenta. |
+| Detección | Correlacionar solicitudes anómalas de WordPress, accesos SSH y cambios en las claves autorizadas de cuentas privilegiadas. |
+| Respuesta | Aislar el servidor afectado, preservar los registros y revisar las claves, las cuentas y las reglas de sudo antes de recuperar el servicio. |
 
-Accedemos al sistema objetivo mediante SSH:
+**Cómo comprobaría la corrección.** Comprobaría por separado que WordPress impide la lectura de archivos ajenos al sitio, que SSH exige una clave válida y que los permisos efectivos del usuario coinciden con su función.
 
-```bash
-ssh curiosito@172.17.0.2
-```
+## Lecciones aprendidas
 
-Se establece la sesión de consola interactiva como el usuario **curiosito**.
+El primer informe de WPScan omitió un complemento que sí aparecía en la página. También aprendí a separar tres impactos que requieren controles distintos, desde la divulgación de nombres de usuario hasta el acceso como superusuario.
 
-![Descripción de la imagen](assets/imagen11.png)
----
-
-## 4. Escalada de Privilegios
-
-### Verificación de Permisos Sudo
-
-Evaluamos los privilegios asignados en el entorno:
-
-```bash
-sudo -l
-```
-
-**Configuración detectada:**
-```text
-User curiosito may run the following commands on target:
-    (root) NOPASSWD: /usr/bin/puttygen
-```
-
-El usuario puede ejecutar `/usr/bin/puttygen` como `root` sin solicitar clave de acceso.
+**Prácticas relacionadas en mi homelab** · [Acceso SSH](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/docs/01-linux-hardening.md) · [Análisis de registros](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/docs/06-wazuh-siem.md)
 
 ---
 
-### Configuración de Claves SSH Autorizadas con Puttygen
-
-Aprovechando que `puttygen` permite convertir y exportar claves públicas a rutas del sistema cuando se ejecuta con privilegios elevados:
-
-1. **Generación del par de claves RSA en un directorio temporal (`/tmp`):**
-
-   ```bash
-   ssh-keygen -t rsa -f /tmp/id_rsa -N ""
-   ```
-
-![Descripción de la imagen](assets/imagen13.png)
-
-2. **Exportación de la clave pública al archivo de claves autorizadas del superusuario:**
-
-   ```bash
-   sudo /usr/bin/puttygen /tmp/id_rsa -O public-openssh -o /root/.ssh/authorized_keys
-   ```
-
-![Descripción de la imagen](assets/imagen14.png)
-
-3. **Conexión como superusuario:**
-
-   ```bash
-   ssh -i /tmp/id_rsa root@localhost
-   ```
-
-![Descripción de la imagen](assets/imagen12.png)
-
-Confirmamos la elevación de privilegios:
-
-```bash
-whoami
-# Output: root
-```
-![Descripción de la imagen](assets/imagen15.png)
-
-¡Acceso de superusuario (**root**) completado con éxito! 🎉
-
-## 5.  Conclusiones y Lecciones Aprendidas
-
-1. **Enumeración Exhaustiva sobre Automatización:** Herramientas automáticas como `wpscan` no siempre detectan plugins no estándar. La inspección manual del código fuente HTML permitió descubrir la ruta activa del plugin **Site Editor v1.1**.
-2. **Impacto de las Vulnerabilidades LFI:** El fallo de inclusión local de archivos (`CVE-2018-7422`) sirvió de puente crítico para mapear los usuarios del sistema (`/etc/passwd`), revelando la existencia de `curiosito`.
-3. **Peligro de Credenciales Débiles en SSH:** La combinación de un nombre de usuario válido y una contraseña adivinable permitió la entrada inicial mediante fuerza bruta con `hydra`.
-4. **Abuso de Configuración en Sudoers:** Otorgar permisos `sudo NOPASSWD` a binarios capaces de generar, exportar o sobrescribir archivos (como `puttygen`) elimina el aislamiento de seguridad y facilita la toma total del sistema (`root`).
-
-
+Anterior · [CookiePress](../cookiepress/) | [Todos los writeups](../../README.md) | Siguiente · [Flynn](../flynn/)

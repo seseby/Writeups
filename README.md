@@ -20,17 +20,17 @@ Aquí documento los retos de ciberseguridad que resuelvo en entornos controlados
 
 | Writeup | Plataforma | Tema principal |
 | --- | --- | --- |
-| [Banking](dockerlabs/banking/) | DockerLabs | Análisis de una aplicación Android y control de acceso a recursos de usuario (IDOR) |
-| [Webinarshop](dockerlabs/webinarshop/) | DockerLabs | Inyección SQL y autenticación multifactor (MFA) |
-| [CookiePress](dockerlabs/cookiepress/) | DockerLabs | Autenticación en WordPress y seguridad de sus complementos |
+| [Banking](dockerlabs/banking/) | DockerLabs / BunkerLabs | Aplicación Android, autorización de cuentas (IDOR) y protección de la firma JWT |
+| [Webinarshop](dockerlabs/webinarshop/) | DockerLabs / BunkerLabs | Inyección SQL y autenticación multifactor (MFA) |
+| [CookiePress](dockerlabs/cookiepress/) | DockerLabs / BunkerLabs | Autenticación en WordPress y seguridad de sus complementos |
 | [Asucar](dockerlabs/asucar/) | DockerLabs | Acceso a archivos locales desde el complemento Site Editor de WordPress |
-| [Flynn](dockerlabs/flynn/) | DockerLabs | Análisis de información expuesta en una imagen y seguridad del acceso SSH |
+| [Flynn](dockerlabs/flynn/) | DockerLabs | Análisis de una imagen y acceso SSH con una contraseña débil |
 
 ## Qué aprendí al comparar los casos
 
 **Autenticación y autorización.** Webinarshop y CookiePress se centran en cómo una aplicación verifica la identidad de un usuario. Banking plantea una pregunta distinta. Una vez iniciada la sesión, ¿comprueba el servidor que la cuenta tiene permiso para modificar el recurso solicitado?
 
-**Información expuesta.** En Banking y Flynn analicé dos tipos de archivo muy distintos, un paquete de Android y una imagen. Ambos ejercicios me llevaron a revisar qué información recibe el usuario junto con los archivos que publica una aplicación.
+**Cómo valorar una pista.** En Banking, los recursos de la aplicación Android me ayudaron a identificar una copia del repositorio expuesta en la web. En Flynn, el análisis de una imagen PNG no reveló información útil. Documenté ambos resultados para explicar por qué seguí una pista y descarté la otra.
 
 ## Metodología
 
@@ -50,6 +50,8 @@ Adapto el análisis a cada reto. Cuando el entorno lo permite, organizo el write
 
 | Área | Herramientas |
 | --- | --- |
+| Análisis de aplicaciones Android | JADX |
+| Análisis de archivos | binwalk |
 | Análisis de tráfico HTTP | Burp Suite |
 | Revisión de aplicaciones web | Gobuster, WPScan |
 | Análisis de inyección SQL | sqlmap |

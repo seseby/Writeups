@@ -1,153 +1,91 @@
+# CookiePress
 
-# Write-up: CookiePress — DockerLabs
+**DockerLabs / BunkerLabs · Linux · Dificultad media**
 
-> **Información del Laboratorio**
-> - **Plataforma:** DockerLabs / BunkerLabs
-> - **Nombre de la Máquina:** CookiePress 
-> - **Dificultad:** Media 
-> - **Sistema Operativo:** Linux (Debian)
-> - **Servicio expuesto:** HTTP (puerto 80)
-> - **Tecnologías identificadas:** WordPress, Pie Register
-> - **Vulnerabilidad principal:** CVE-2025-34077
-> - **Técnicas clave:** Reconocimiento de servicios, enumeración web, identificación de plugins, investigación de vulnerabilidades, bypass de autenticación y suplantación de sesión administrativa.
+| Ficha | Detalle |
+| --- | --- |
+| Entorno | Reto autorizado de BunkerLabs |
+| Área | WordPress y autenticación con Pie Register |
+| Alcance | Máquina CookiePress del laboratorio |
 
-![Descripción de la imagen](assets/imagen1.png)
+## Resumen ejecutivo
 
----
-## Resumen Ejecutivo
+El sitio me reconoció como administrador sin haber validado las credenciales de esa cuenta. Documenté la emisión de la sesión, la identidad que mostraba WordPress y las vistas administrativas disponibles.
 
-En la máquina CookiePress de DockerLabs se identificó una instalación de WordPress con el plugin Pie Register vulnerable a la CVE-2025-34077. Mediante la explotación de un bypass de autenticación, se obtuvieron cookies de sesión que permitieron acceder al panel de administración como usuario administrador.
+<details>
+<summary>Ficha del reto</summary>
 
-**Resultado**: acceso administrativo a WordPress sin credenciales legítimas.
+![Ficha de CookiePress en BunkerLabs](assets/imagen1.png)
 
----
-## 1. Reconocimiento y Enumeración
+</details>
 
-### Escaneo de servicios (Nmap)
+**Índice** · [Reconocimiento](#reconocimiento) · [Análisis de la sesión](#análisis-de-la-sesión) · [Impacto confirmado](#impacto-confirmado) · [Perspectiva defensiva](#perspectiva-defensiva) · [Lecciones aprendidas](#lecciones-aprendidas)
 
-Realice un escaneo completo de puertos para identificar los servicios expuestos en la máquina objetivo.
+## Reconocimiento
 
-```bash
-sudo nmap -sS -sV -sC -Pn -n -vvv -T5 -p- 172.17.0.2
-```
+Identifiqué una instalación de WordPress servida por Apache. La revisión inicial de rutas no explicó el problema. WPScan identificó Pie Register y el archivo informativo del complemento indicaba la versión 3.7.1.0.
 
-El escaneo permitió identificar el **puerto 80/TCP abierto**, correspondiente al servicio HTTP. Al acceder al servicio web, se identificó una instalación de WordPress.
+![Etiqueta estable 3.7.1.0 en la documentación de Pie Register](assets/imagen5.png)
 
-![Descripción de la imagen](assets/imagen2.png)
+<details>
+<summary>Ver evidencias de reconocimiento (3)</summary>
 
-### Fuzzing web (Gobuster)
+![Servidor HTTP con Apache y WordPress](assets/imagen2.png)
 
-Utilicé Gobuster para buscar directorios y archivos que pudieran revelar información relevante sobre la aplicación web.
+![Resultado de la revisión inicial de rutas web](assets/imagen3.png)
 
-```
- gobuster dir \
-  -u http://172.17.0.2/ \
-  -w /usr/share/wordlists/dirb/common.txt \
-  -k \
-  -x html,js,css,json,txt,bak,old,zip
-```
+![WPScan identifica Pie Register y su versión declarada](assets/imagen4.png)
 
-El escaneo no proporcionó resultados relevantes para continuar la enumeración. Por este motivo, se optó por analizar los componentes de WordPress mediante una herramienta especializada.
+</details>
 
-![Descripción de la imagen](assets/imagen3.png)
+## Análisis de la sesión
 
-### Enumeración de WordPress (WPScan)
+Contrasté la versión declarada con la referencia de [CVE-2025-34077](https://nvd.nist.gov/vuln/detail/CVE-2025-34077). Durante la prueba, la aplicación emitió cookies de autenticación sin que hubiera acreditado la identidad de la cuenta administradora. Después comprobé qué identidad asociaba WordPress a la sesión.
 
-Se utilice WPScan para identificar los plugins instalados en WordPress y detectar posibles componentes vulnerables.
+<details>
+<summary>Ver evidencias de análisis de la sesión (4)</summary>
 
-```
-wpscan --url http://172.17.0.2/ -e p
-```
+![Referencias consultadas sobre la vulnerabilidad del complemento](assets/imagen6.png)
 
-Durante la enumeración se identificó el plugin **Pie Register**, cuya ruta era accesible desde:
-```text
-http://172.17.0.2/wp-content/plugins/pie-register
-```
+![Extracto de la prueba descrita en la referencia](assets/imagen7.png)
 
-Este descubrimiento permitió centrar la investigación en el plugin y comprobar qué versión estaba instalada.
+![Respuesta HTTP que establece cookies de WordPress](assets/imagen8.png)
 
-![Descripción de la imagen](assets/imagen4.png)
+![Cookies de la sesión de prueba en el navegador](assets/imagen9.png)
 
----
+</details>
 
-## 2.  Análisis de Vulnerabilidades
+## Impacto confirmado
 
-### Detección del plugin en WordPress
+La barra superior identificaba la cuenta como `admin`. Pude consultar el escritorio y el perfil de administración. La evidencia alcanza al panel de WordPress. No comprobé el control del sistema operativo.
 
-Tras identificar Pie Register mediante WPScan, accedí al archivo `readme.txt` del plugin para consultar su información y determinar la versión instalada.
+![Vista del escritorio de administración de WordPress](assets/imagen11.png)
 
-```text
-http://172.17.0.2/wp-content/plugins/pie-register/readme.txt
-```
+<details>
+<summary>Ver evidencias de impacto confirmado (2)</summary>
 
-La información obtenida permitió identificar la versión **3.7.1.0**. Con este dato se inició una búsqueda de vulnerabilidades conocidas que afectaran a dicha versión.
+![Barra de WordPress con la cuenta admin activa](assets/imagen10.png)
 
-![Descripción de la imagen](assets/imagen5.png)
+![Perfil de WordPress con el usuario admin](assets/imagen12.png)
 
-### Investigación de la vulnerabilidad (CVE-2025-34077)
+</details>
 
-Mediante una búsqueda de vulnerabilidades asociadas a Pie Register, se identificó la **CVE-2025-34077**, relacionada con un bypass de autenticación que puede permitir la suplantación de usuarios sin disponer de sus credenciales.
+## Perspectiva defensiva
 
-La versión identificada durante la enumeración se encuentra dentro del rango de versiones afectadas. Este hallazgo permitió plantear una vía de explotación orientada a obtener acceso administrativo a WordPress.
+| Objetivo | Medida propuesta |
+| --- | --- |
+| Prevención | Actualizar o desactivar Pie Register y exigir que el servidor verifique la identidad antes de emitir una sesión. |
+| Detección | Relacionar los inicios de sesión de administradores con el método de autenticación empleado y los cambios de permisos. Evitar registrar cookies completas. |
+| Respuesta | Invalidar las sesiones afectadas y revisar las cuentas administrativas, los complementos y los cambios recientes. |
 
-![Descripción de la imagen](assets/imagen6.png)
+**Cómo comprobaría la corrección.** Repetiría la comprobación con una sesión nueva. Sin autenticación válida, el servidor debería denegar el panel. Después comprobaría que una cuenta autorizada sigue accediendo correctamente.
 
-![Descripción de la imagen](assets/imagen7.png)
+## Lecciones aprendidas
+
+La versión declarada del complemento me ayudó a formular una hipótesis. Lo que permitió medir el impacto fue comprobar qué identidad reconocía el sitio y qué páginas podía consultar con esa sesión.
+
+**Prácticas relacionadas en mi homelab** · [Monitorización web](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/docs/06-wazuh-siem.md) · [Respuesta a incidentes](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/incident-reports/web-exposure.md)
 
 ---
 
-## 3. Explotación y Acceso Inicial
-
-### Envío de la petición HTTP
-
-Tras identificar la vulnerabilidad CVE-2025-34077, utilice una petición HTTP POST para comprobar el bypass de autenticación en el plugin Pie Register.
-
-```bash
-wget -q -S -O - http://172.17.0.2 \
-  --post-data 'user_id_social_site=1&social_site=true&piereg_login_after_registration=true&_wp_http_referer=/login/&log=null&pwd=null' \
-  > /dev/null
-```
-
-La petición enviaba parámetros específicos al servidor con el objetivo de activar el comportamiento vulnerable del plugin y obtener una sesión autenticada sin introducir las credenciales legítimas del usuario.
-
-### Obtención de cookies de sesión
-
-Como resultado de la petición, el servidor devolvió cabeceras HTTP `Set-Cookie`, que contenían las cookies de sesión asociadas al usuario suplantado.
-
-Estas cookies se utilizaron para establecer una sesión autenticada en el navegador.
-
-![Descripción de la imagen](assets/imagen8.png)
-
-### Suplantación de la sesión administrativa
-
-Se accedió a las herramientas de desarrollador del navegador y dentro del apartado **Storage** se incorporaron las cookies obtenidas durante la explotación.
-
-Al actualizar la página WordPress reconoció la sesión como autenticada y permitió acceder al panel de administración sin introducir las credenciales del administrador.
-
-![Descripción de la imagen](assets/imagen9.png)
-![Descripción de la imagen](assets/imagen10.png)
-
-### Verificación del acceso administrativo
-
-Finalmente, se comprobé que el acceso permitía entrar en el escritorio de WordPress y consultar la sección de usuarios.
-
-La interfaz mostraba que la sesión disponía de permisos de administrador, confirmando el impacto de la vulnerabilidad sobre la autenticación y el control de acceso de la aplicación.
-
-![Descripción de la imagen](assets/imagen11.png)
-
-![Descripción de la imagen](assets/imagen12.png)
-
-¡Acceso de admin completado con éxito! 🎉
-
----
-## 4. Conclusiones y Lecciones Aprendidas
-
-Este laboratorio ha permitido practicar las fases de reconocimiento, enumeración y explotación de una aplicación WordPress vulnerable.
-
-La identificación del plugin Pie Register y la investigación de la CVE-2025-34077 permitieron encontrar una vía para eludir la autenticación y obtener acceso administrativo sin credenciales legítimas.
-
-Como aprendizaje principal, destaca la importancia de mantener actualizados los plugins de WordPress y verificar la seguridad de los componentes instalados. También se ha practicado el uso de herramientas como Nmap, Gobuster y WPScan, así como el análisis de peticiones HTTP y cookies de sesión.
-
-La máquina se resolvió sin consultar ningún _write-up_, siguiendo un proceso de investigación propio y documentando las evidencias obtenidas durante la explotación.
-
-
+Anterior · [Webinarshop](../webinarshop/) | [Todos los writeups](../../README.md) | Siguiente · [Asucar](../asucar/)

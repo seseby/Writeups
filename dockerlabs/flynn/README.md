@@ -1,168 +1,80 @@
-# Write-up: Flynn — DockerLabs
+# Flynn
 
-> [!INFO] **Información del Laboratorio**
-> - **Plataforma:** DockerLabs 
-> - **Nombre de la Máquina:** Flynn
-> - **Dificultad:** Fácil 
-> - **Sistema Operativo:** Linux 
-> - **Servicio expuesto:** HTTP (80), SSH (22)
-> - **Técnicas clave:** Reconocimiento de servicios, análisis de archivos, fuerza bruta SSH y acceso remoto
+**DockerLabs · Linux · Dificultad fácil**
 
-![Descripción de la imagen](assets/imagen1.png)
+| Ficha | Detalle |
+| --- | --- |
+| Entorno | Reto autorizado de DockerLabs |
+| Área | Acceso remoto y autenticación SSH |
+| Alcance | Máquina Flynn del laboratorio |
 
----
+## Resumen ejecutivo
 
-## Resumen Ejecutivo
+Accedí por SSH a una cuenta cuya contraseña coincidía con el nombre de usuario. La sesión confirmó acceso como usuario ordinario. La imagen publicada en la web fue una pista que descarté durante el análisis.
 
-En esta máquina de DockerLabs realizamos un proceso de reconocimiento y enumeración para identificar los servicios expuestos y evaluar posibles debilidades de seguridad.
+<details>
+<summary>Ficha del reto</summary>
 
-Durante el análisis web encontramos una referencia a una imagen PNG y examinamos su estructura con `binwalk`. Posteriormente, utilizamos Hydra para probar combinaciones de usuarios y contraseñas contra el servicio SSH.
+![Ficha de Flynn en DockerLabs](assets/imagen1.png)
 
-El ataque permitió identificar unas credenciales débiles (`flynn:flynn`), con las que fue posible obtener acceso remoto al sistema.
+</details>
 
-**Vulnerabilidad principal:** uso de una contraseña débil y predecible en una cuenta con acceso SSH.
+**Índice** · [Reconocimiento](#reconocimiento) · [Análisis de la imagen](#análisis-de-la-imagen) · [Acceso e impacto](#acceso-e-impacto) · [Perspectiva defensiva](#perspectiva-defensiva) · [Lecciones aprendidas](#lecciones-aprendidas)
 
----
+## Reconocimiento
 
-## 1. Reconocimiento y enumeración
+Identifiqué dos servicios, HTTP en el puerto 80 y SSH en el 22. La portada contenía un título y una referencia a un archivo PNG. Revisé primero esa pista para determinar si aportaba información relevante para el acceso remoto.
 
-### 1.1. Escaneo de puertos y servicios
+<details>
+<summary>Ver evidencias de reconocimiento (3)</summary>
 
-Comenzamos realizando un escaneo completo del objetivo para identificar los puertos abiertos y los servicios disponibles.
+![Servicios SSH y HTTP disponibles en la máquina](assets/imagen2.png)
 
-```bash
-nmap -sS -sV -sC -Pn -n -vvv -T5 -p- 172.17.0.2
-```
+![Descarga de la página de inicio del laboratorio](assets/imagen5.png)
 
-Este escaneo permite enumerar los puertos TCP y obtener información sobre los servicios detectados, además de ejecutar los scripts predeterminados de Nmap.
+![HTML con el título Flynn y la referencia al PNG](assets/imagen6.png)
 
-![Descripción de la imagen](assets/imagen2.png)
+</details>
 
-### 1.2. Enumeración del servicio web
+## Análisis de la imagen
 
-Accedemos al servicio HTTP y descargamos la página principal para examinar su contenido.
+El análisis con binwalk mostró referencias a TIFF y Zlib dentro del PNG. Esas firmas, por sí solas, no demuestran que se haya ocultado información. No recuperé credenciales ni datos útiles de la imagen.
 
-```bash
-wget http://172.17.0.2 -O index.html
-```
+![Estructuras PNG, TIFF y Zlib identificadas por binwalk](assets/imagen7.png)
 
-![Descripción de la imagen](assets/imagen5.png)
+## Acceso e impacto
 
-Al revisar el archivo descargado, encontramos el siguiente contenido:
+La prueba de autenticación confirmó que la cuenta aceptaba una contraseña predecible. Una vez dentro, comprobé la identidad de la sesión. El UID 1001 delimita el resultado obtenido en esta práctica. No documenté una escalada de privilegios.
 
-![Descripción de la imagen](assets/imagen6.png)
+![Identidad de la sesión con UID 1001 y usuario flynn](assets/imagen4.png)
 
-La página muestra el nombre `flynn` y referencia una imagen llamada `flynn.png`. Esto nos proporciona una pista para continuar con la enumeración.
+<details>
+<summary>Ver evidencias de acceso e impacto (3)</summary>
 
-### 1.3. Análisis de la imagen
+![Lista de nombres considerada en el ejercicio](assets/imagen8.png)
 
-Utilizamos `binwalk` para examinar la estructura interna del archivo PNG:
+![Resultado de la prueba de autenticación de la cuenta del laboratorio](assets/imagen9.png)
 
-```bash
-binwalk flynn.png
-```
+![Inicio de sesión remoto en Ubuntu](assets/imagen3.png)
 
-![Descripción de la imagen](assets/imagen7.png)
+</details>
 
-El análisis identifica, además de la cabecera PNG, una estructura TIFF y datos comprimidos mediante Zlib.
+## Perspectiva defensiva
 
-Estos resultados indican que el archivo contiene estructuras adicionales que podrían justificar un análisis más profundo. Sin embargo, en esta resolución no documentamos una extracción de información útil a partir de la imagen.
+| Objetivo | Medida propuesta |
+| --- | --- |
+| Prevención | Usar claves públicas en SSH y desactivar el acceso por contraseña tras verificar el acceso con clave. |
+| Detección | Revisar en los registros de SSH los fallos repetidos seguidos de un acceso correcto para la misma cuenta. |
+| Respuesta | Revocar el acceso comprometido, revisar las sesiones y aplicar bloqueos temporales al origen si procede. |
 
----
-## 2. Explotación
+**Cómo comprobaría la corrección.** Verificaría que el cliente autorizado entra con su clave y que un intento sin ella queda rechazado y registrado.
 
-### 2.1. Ataque de fuerza bruta contra SSH
+## Lecciones aprendidas
 
-Tras la enumeración inicial, preparamos un archivo llamado `usuarios.txt` hecho por IA con posibles nombres de usuario y contraseñas.
+Aprendí a descartar una hipótesis cuando la evidencia no la respalda. La comprobación de identidad al final de la sesión me permitió precisar hasta dónde llegaba el acceso.
 
-![Descripción de la imagen](assets/imagen8.png)
-
-A continuación, utilizamos Hydra para probar las combinaciones contra el servicio SSH del objetivo:
-
-```bash
-hydra -L usuarios.txt -P usuarios.txt -t 4 -I ssh://172.17.0.2:22
-```
-
-**Parámetros utilizados:**
-
-- `-L usuarios.txt`: lista de posibles usuarios.
-    
-- `-P usuarios.txt`: lista de posibles contraseñas.
-    
-- `-t 4`: utiliza cuatro tareas paralelas.
-    
-- `-I`: ignora los archivos de sesión de restauración anteriores.
-
-Durante el ataque, Hydra identifica las siguientes credenciales válidas:
-
-```text
-[22][ssh] host: 172.17.0.2
-login: flynn
-password: flynn
-```
-
-La contraseña coincide con el nombre de usuario, lo que evidencia una configuración de autenticación débil y predecible.
-
-![Descripción de la imagen](assets/imagen9.png)
-
-### 2.2. Acceso remoto al sistema
-
-Una vez identificadas las credenciales, el siguiente paso es establecer una conexión SSH:
-
-```bash
-ssh flynn@172.17.0.2
-```
-
-Introducimos la contraseña encontrada y obtenemos acceso remoto a la máquina.
-
-> **Nota:** las credenciales se han obtenido mediante pruebas de autenticación con Hydra. El acceso SSH debe documentarse con una captura de la sesión iniciada si se quiere dejar constancia visual de la explotación completada.
-
-![Descripción de la imagen](assets/imagen3.png)
-
-![Descripción de la imagen](assets/imagen4.png)
+**Prácticas relacionadas en mi homelab** · [Claves SSH](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/docs/01-linux-hardening.md) · [Fail2ban](https://github.com/seseby/homelab-cybersecurity-portafolio/blob/main/docs/04-fail2ban.md)
 
 ---
 
-## 3. Análisis de la vulnerabilidad
-
-### Contraseña débil en el servicio SSH
-
-**Severidad estimada:** Alta en el contexto del laboratorio; debe validarse según los privilegios de la cuenta y el impacto real.
-
-**Clasificación OWASP:** A07:2021 — Fallos de identificación y autenticación.
-
-**Debilidad relacionada:** CWE-521 — Requisitos de contraseña insuficientes.
-
-**Descripción:**
-
-La cuenta `flynn` utiliza como contraseña el mismo nombre de usuario. Esta combinación resulta fácil de predecir y puede descubrirse mediante ataques de diccionario o fuerza bruta cuando el servicio SSH permite suficientes intentos de autenticación.
-
-**Impacto potencial:**
-
-- Acceso remoto no autorizado a la cuenta comprometida.
-    
-- Posibilidad de acceder a información y recursos disponibles para ese usuario.
-    
-- Riesgo de escalada de privilegios si existen otras vulnerabilidades o configuraciones inseguras en el sistema.
-    
-
-**Medidas de mitigación:**
-
-- Utilizar contraseñas largas, únicas y difíciles de predecir.
-    
-- Priorizar la autenticación mediante claves SSH.
-    
-- Deshabilitar el acceso por contraseña cuando sea viable.
-    
-- Limitar los intentos de autenticación y aplicar mecanismos de bloqueo o mitigación, como Fail2ban.
-    
-- Restringir el acceso al servicio SSH mediante firewall y controles de red.
-
----
-## 4. Conclusiones
-
-La máquina Flynn demuestra cómo una contraseña débil puede comprometer el acceso remoto a un sistema Linux.
-
-Mediante la enumeración del servicio web y las pruebas de autenticación contra SSH, conseguimos identificar las credenciales `flynn:flynn` y utilizarlas para acceder al sistema.
-
-La principal lección de este laboratorio es que una configuración de autenticación deficiente puede anular parte de las medidas de seguridad de un servicio remoto. Aplicar políticas de contraseñas robustas, autenticación mediante claves y mecanismos de protección contra intentos repetidos reduce considerablemente este riesgo.
+Anterior · [Asucar](../asucar/) | [Todos los writeups](../../README.md)
