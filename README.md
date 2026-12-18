@@ -1,66 +1,68 @@
-# 🛡️ Ciberseguridad | Writeups y Laboratorios
+<h1 align="center">Writeups de ciberseguridad</h1>
 
-Repositorio personal dedicado al aprendizaje práctico de la ciberseguridad ofensiva. Aquí documento la resolución de laboratorios y retos de seguridad, explicando las vulnerabilidades identificadas, las técnicas utilizadas, las evidencias obtenidas y las posibles medidas de mitigación.
+<p align="center">Seguridad web · Aplicaciones móviles · Control de acceso</p>
 
-Mi objetivo es profundizar en el análisis de vulnerabilidades, el pentesting web y la explotación de fallos de seguridad mediante documentación técnica clara y reproducible.
+<p align="center">
+  <img alt="DockerLabs" src="https://img.shields.io/badge/DockerLabs-1668AC?style=flat-square">
+  <img alt="The Hackers Labs" src="https://img.shields.io/badge/The_Hackers_Labs-243447?style=flat-square">
+  <img alt="Markdown" src="https://img.shields.io/badge/Markdown-20232A?style=flat-square&amp;logo=markdown&amp;logoColor=white">
+</p>
+
+<p align="center">
+  <a href="#laboratorios">Laboratorios</a> ·
+  <a href="#metodología">Metodología</a> ·
+  <a href="#herramientas">Herramientas</a> ·
+  <a href="https://github.com/seseby/homelab-cybersecurity-portafolio">Homelab defensivo</a>
+</p>
+
+Aquí documento los retos de ciberseguridad que resuelvo en entornos controlados. En cada ejercicio intento identificar qué control falló, qué evidencias permiten medir el impacto y cómo se podría evitar el mismo problema.
+
+## Laboratorios
+
+| Writeup | Plataforma | Tema principal |
+| --- | --- | --- |
+| [Banking](Docker%20Labs/Banking/APK.md) | DockerLabs | Análisis de una aplicación Android y control de acceso a recursos de usuario (IDOR) |
+| [Webinarshop](Docker%20Labs/Webinarshop/Bypass%20MFA.md) | DockerLabs | Inyección SQL y autenticación multifactor (MFA) |
+| [CookiePress](Docker%20Labs/CookiePress/Login%20Bypass.md) | DockerLabs | Autenticación en WordPress y seguridad de sus complementos |
+| [Asucar](Docker%20Labs/Asucar/Plugin%20Site%20Editor.md) | The Hackers Labs | Acceso a archivos locales desde el complemento Site Editor de WordPress |
+| [Flynn](Docker%20Labs/Flynn/SSH%20Hydra.md) | DockerLabs | Análisis de información expuesta en una imagen y seguridad del acceso SSH |
+
+## Qué aprendí al comparar los casos
+
+**Autenticación y autorización.** Webinarshop y CookiePress se centran en cómo una aplicación verifica la identidad de un usuario. Banking plantea una pregunta distinta. Una vez iniciada la sesión, ¿comprueba el servidor que la cuenta tiene permiso para modificar el recurso solicitado?
+
+**Información expuesta.** En Banking y Flynn analicé dos tipos de archivo muy distintos, un paquete de Android y una imagen. Ambos ejercicios me llevaron a revisar qué información recibe el usuario junto con los archivos que publica una aplicación.
+
+## Metodología
+
+Adapto el análisis a cada reto. Cuando el entorno lo permite, organizo el writeup en seis fases.
+
+1. **Alcance.** Defino el objetivo del ejercicio y los límites del entorno autorizado.
+2. **Reconocimiento.** Identifico los servicios y componentes relevantes.
+3. **Análisis.** Examino el comportamiento observado y planteo una hipótesis sobre su causa.
+4. **Validación.** Compruebo el impacto dentro del laboratorio.
+5. **Evidencias.** Registro las observaciones, capturas y resultados que sustentan las conclusiones.
+6. **Mitigación.** Propongo medidas correctivas y explico cómo comprobaría su eficacia.
+
+## Herramientas
+
+<details>
+<summary><strong>Herramientas utilizadas según el laboratorio</strong></summary>
+
+| Área | Herramientas |
+| --- | --- |
+| Análisis de tráfico HTTP | Burp Suite |
+| Revisión de aplicaciones web | Gobuster, WPScan |
+| Análisis de inyección SQL | sqlmap |
+| Identificación de servicios | Nmap |
+| Entorno de trabajo y documentación | Linux, terminal, Markdown |
+
+</details>
+
+## Uso responsable
+
+Los ejercicios se realizaron con fines educativos en laboratorios y retos CTF autorizados. Las pruebas deben limitarse a sistemas propios o a entornos para los que se disponga de autorización expresa y respetar el alcance acordado.
 
 ---
 
-## 📂 Laboratorios y Writeups
-
-### 🐳 DockerLabs
-
-Laboratorios prácticos centrados en la identificación y explotación de vulnerabilidades en aplicaciones y sistemas.
-
-| Laboratorio | Writeup | Técnicas principales |
-|---|---|---|
-| Webinarshop | [Bypass MFA](Docker%20Labs/Webinarshop/Bypass%20MFA.md) | SQL Injection, autenticación multifactor |
-| CookiePress | [Login Bypass](Docker%20Labs/CookiePress/Login%20Bypass.md) | Bypass de autenticación |
-
-[**Ver todos los laboratorios de DockerLabs →**](Docker%20Labs/)
-
----
-
-## 🔍 Áreas de aprendizaje
-
-- **Pentesting web:** análisis de aplicaciones web y mecanismos de autenticación.
-- **Inyección SQL:** detección, explotación y análisis del impacto.
-- **Autenticación y control de acceso:** análisis de bypass de login y MFA.
-- **Enumeración y reconocimiento:** identificación de servicios y superficies de ataque.
-- **Explotación de vulnerabilidades:** investigación y validación de fallos de seguridad.
-- **Documentación técnica:** elaboración de writeups con metodología, evidencias y recomendaciones de mitigación.
-
----
-
-## 🧭 Metodología
-
-Cuando el laboratorio lo permite, documento el proceso siguiendo estas fases:
-
-1. **Contexto y objetivos:** descripción del laboratorio y alcance del análisis.
-2. **Reconocimiento y enumeración:** recopilación de información y detección de posibles vectores de ataque.
-3. **Identificación de vulnerabilidades:** análisis de los fallos y de sus causas.
-4. **Explotación:** validación del impacto mediante pruebas controladas.
-5. **Evidencias y resultados:** documentación de los pasos relevantes y los resultados obtenidos.
-6. **Mitigación y conclusiones:** propuestas de corrección y lecciones aprendidas.
-
-La metodología se adapta a cada laboratorio, por lo que no todas las fases aparecen necesariamente en todos los writeups.
-
----
-
-## 🛠️ Herramientas
-
-Herramientas utilizadas en función de las necesidades de cada laboratorio:
-
-- **Burp Suite:** interceptación y análisis de peticiones HTTP.
-- **sqlmap:** detección y explotación de inyecciones SQL.
-- **Nmap:** reconocimiento y enumeración de servicios.
-- **Gobuster:** descubrimiento de directorios y recursos web.
-- **Linux y terminal:** ejecución de pruebas y análisis del entorno.
-
----
-
-## ⚖️ Uso responsable
-
-Todos los ejercicios documentados se realizan en laboratorios, máquinas CTF y entornos autorizados con fines educativos.
-
-Este repositorio tiene como finalidad el aprendizaje, la investigación de vulnerabilidades y la mejora de las prácticas de seguridad. Las técnicas descritas deben utilizarse exclusivamente en sistemas propios o en aquellos para los que se disponga de autorización expresa.
+**[Ionut Sebastian Cristea](https://github.com/seseby)** · Estudiante de ASIR · [Portfolio académico](https://github.com/seseby/ASIR)
