@@ -1,9 +1,10 @@
 <h1 align="center">Writeups de ciberseguridad</h1>
 
-<p align="center">Seguridad web · Aplicaciones móviles · Control de acceso</p>
+<p align="center">Seguridad web · Aplicaciones móviles · Control de acceso · Análisis forense</p>
 
 <p align="center">
   <img alt="DockerLabs" src="https://img.shields.io/badge/DockerLabs-1668AC?style=flat-square">
+  <img alt="Hack The Box" src="https://img.shields.io/badge/Hack_The_Box-9FEF00?style=flat-square&amp;logo=hackthebox&amp;logoColor=101820">
   <img alt="Markdown" src="https://img.shields.io/badge/Markdown-20232A?style=flat-square&amp;logo=markdown&amp;logoColor=white">
 </p>
 
@@ -20,6 +21,7 @@ Aquí documento los retos de ciberseguridad que resuelvo en entornos controlados
 
 | Writeup | Plataforma | Tema principal |
 | --- | --- | --- |
+| [Brutus](hackthebox/brutus/) | Hack The Box / Sherlocks | Investigación de un acceso SSH, sesiones de Linux y persistencia mediante una cuenta local |
 | [Banking](dockerlabs/banking/) | DockerLabs / BunkerLabs | Aplicación Android, autorización de cuentas (IDOR) y protección de la firma JWT |
 | [Webinarshop](dockerlabs/webinarshop/) | DockerLabs / BunkerLabs | Inyección SQL y autenticación multifactor (MFA) |
 | [CookiePress](dockerlabs/cookiepress/) | DockerLabs / BunkerLabs | Autenticación en WordPress y seguridad de sus complementos |
@@ -50,6 +52,7 @@ Adapto el análisis a cada reto. Cuando el entorno lo permite, organizo el write
 
 | Área | Herramientas |
 | --- | --- |
+| Análisis forense de Linux | grep, Python, utmp.py |
 | Análisis de aplicaciones Android | JADX |
 | Análisis de archivos | binwalk |
 | Análisis de tráfico HTTP | Burp Suite |
