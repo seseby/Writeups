@@ -1,4 +1,8 @@
-# Brutus
+<p align="center">
+  <img src="assets/brutus.webp" width="180" alt="Insignia del laboratorio Brutus de Hack The Box">
+</p>
+
+<h1 align="center">Brutus</h1>
 
 **Hack The Box · Sherlocks · Linux · Very Easy · Retirado**
 
@@ -12,6 +16,13 @@ El 6 de marzo de 2024, el servidor de Confluence recibió una ráfaga de intento
 
 Para reconstruir el incidente comparé dos fuentes. **`auth.log`** registra las decisiones de autenticación de SSH y la actividad de gestión de cuentas. **`wtmp`** permite comprobar cuándo quedó registrada una sesión de terminal. El alcance del análisis se limita a las evidencias del laboratorio. El acceso por SSH no demuestra que se explotara una vulnerabilidad de Confluence.
 
+<details>
+<summary>Ver el escenario original de Hack The Box</summary>
+
+![Descripción de Brutus y archivos del laboratorio](assets/escenario.webp)
+
+</details>
+
 ## Cronología
 
 6 de marzo de 2024 · Horas en UTC
@@ -20,13 +31,24 @@ Para reconstruir el incidente comparé dos fuentes. **`auth.log`** registra las 
 | --- | --- | --- |
 | 06:19:54 | SSH acepta la contraseña de `root` desde `203.101.190.9`. El origen es distinto al de la ráfaga posterior. | `auth.log` |
 | 06:31:33 | Se observan fallos repetidos desde `65.2.161.68` contra varias cuentas. | `auth.log` |
-| 06:31:40 | Se desconecta una conexión de `root` desde esa IP, anterior a la sesión interactiva investigada. | `auth.log`, PID 2411 |
+| 06:31:40 | SSH acepta la contraseña de `root` desde `65.2.161.68` y registra la desconexión en el mismo segundo. | `auth.log`, PID 2411 |
+| 06:32:44 | SSH vuelve a aceptar la contraseña de `root`. `systemd-logind` abre la sesión 37. | `auth.log`, PID de SSH 2491 |
 | 06:32:45 | Se registra la terminal de `root` en `pts/1`. | `wtmp`, PID 2549 |
+| 06:34:18 | Se crea la cuenta local `cyberjunkie` desde `/dev/pts/1`. | `useradd`, UID 1002 |
+| 06:35:15 | Se incorpora la cuenta al grupo `sudo`. | `usermod` |
 | 06:37:24 | SSH registra la desconexión de `root` desde el origen investigado. | `auth.log`, PID 2491 |
 | 06:37:34 | SSH acepta la contraseña de `cyberjunkie` desde la misma IP. | `auth.log`, PID 2667 |
 | 06:37:35 | Queda registrada una nueva terminal en `pts/1` para `cyberjunkie`. | `wtmp`, PID 2667 |
+| 06:37:57 | `cyberjunkie` solicita leer `/etc/shadow` como `root`. | `sudo`, campo `COMMAND` |
+| 06:39:38 | La misma cuenta solicita el script remoto `linper.sh` mediante `curl` con privilegios de `root`. | `sudo`, campo `COMMAND` |
 
 ## Investigación
+
+### Preparación de las evidencias
+
+Con `file auth.log wtmp utmp.py` comprobé qué podía leer directamente. El registro `auth.log` contiene texto ASCII. Para interpretar el archivo binario `wtmp` utilicé el lector `utmp.py` incluido en el ZIP.
+
+![Tipos de archivo identificados con file en Kali Linux](assets/archivos.webp)
 
 ### 1. Identificar el origen de los intentos
 
@@ -43,6 +65,12 @@ En un solo segundo aparecen intentos contra `admin` y `backup`. Unos segundos de
 
 ### 2. Confirmar la sesión interactiva
 
+Primero busqué las autenticaciones correctas con `grep 'Accepted password' auth.log`.
+
+![SSH acepta dos conexiones de root y una de cyberjunkie desde 65.2.161.68](assets/accesos.webp)
+
+Para `root` aparecen dos accesos desde la IP investigada, a las 06:31:40 y a las 06:32:44. ¿Cuál de los dos abrió una terminal? Para resolverlo comparé esas horas con las de `wtmp`.
+
 En mi instalación de Kali, `last -f wtmp` devolvió `file is not a database`. Revisé el lector de Python incluido en el laboratorio. Lee registros binarios de 384 bytes y convierte las fechas con `time.localtime()`. Para evitar que la zona horaria de mi equipo desplazara las horas del incidente, fijé UTC al ejecutar el script.
 
 ```bash
@@ -56,32 +84,42 @@ El primer registro `USER` corresponde a `root` a las **06:32:45**. El segundo il
 ### 3. Delimitar la sesión de root
 
 ```bash
-grep -F 'New session' auth.log | grep -F 'of user root'
+grep -i 'session 37' auth.log
 grep -F 'Disconnected from user' auth.log
 ```
 
-Al cruzar la hora de apertura con los eventos de `systemd-logind`, identifiqué la **sesión 37**. El número de sesión lo asignó `systemd-logind`. El valor `2549` de `wtmp` corresponde al PID y `pts/1` identifica la terminal.
+![systemd-logind abre la sesión 37 a las 06:32:44 y la cierra a las 06:37:24](assets/sesion-37.webp)
+
+La **sesión 37** se abrió a las 06:32:44, un segundo antes de que `wtmp` registrara la terminal. El número de sesión lo asignó `systemd-logind`. El valor `2549` de `wtmp` corresponde al PID y `pts/1` identifica la terminal.
 
 ![Dos desconexiones de root desde el mismo origen, a las 06:31:40 y 06:37:24](assets/logout.webp)
 
-La primera desconexión ocurrió antes de la apertura de la terminal. La segunda, a las **06:37:24**, encaja con la sesión investigada. Entre la apertura y esa desconexión transcurrieron **4 minutos y 39 segundos**.
+La primera desconexión ocurrió antes de la apertura de la terminal. La segunda, a las **06:37:24**, encaja con la sesión investigada. Entre el registro de la terminal en `wtmp` y esa desconexión transcurrieron **4 minutos y 39 segundos**.
 
-### 4. Persistencia y actividad privilegiada
-
-Para revisar la creación de la cuenta y los comandos registrados por `sudo` se pueden separar los eventos así:
+### 4. Creación de la cuenta y asignación de privilegios
 
 ```bash
-grep -E 'useradd|usermod|gpasswd' auth.log | grep -F 'cyberjunkie'
-grep -F 'sudo:' auth.log | grep -F 'COMMAND='
-grep -iF 'session 37' auth.log
+grep -E 'useradd|usermod|groupadd|gpasswd' auth.log
 ```
 
-La sesión de `cyberjunkie` en `wtmp` confirma que la nueva cuenta llegó a utilizarse. Los eventos de gestión de usuarios permiten distinguir el alta de la cuenta de su incorporación al grupo `sudo`.
+![Alta de cyberjunkie con UID 1002 y posterior incorporación al grupo sudo](assets/cuenta.webp)
 
-**Contraste documental.** Para los eventos que no aparecen en las capturas, consulté el [análisis de Brutus de Dudji, apartados 4 a 8](https://dudji.com/writeups/sherlocks/dfir/brutus/). Allí se documentan el cierre de la sesión 37, la pertenencia al grupo `sudo` y dos acciones privilegiadas de interés:
+A las **06:34:18**, `useradd` registró el alta de `cyberjunkie` con UID y GID 1002, directorio personal `/home/cyberjunkie` y shell `/bin/bash`. El campo `from=/dev/pts/1` vincula el alta con la terminal que ocupaba `root` durante la sesión 37.
 
-- Una solicitud de lectura de `/etc/shadow`, que obliga a considerar la posible exposición de los hashes de contraseñas.
-- Una petición mediante `curl` para recuperar el script `linper.sh`. El campo `COMMAND` permite identificar el recurso solicitado. Para confirmar una transferencia completa o la ejecución posterior del script harían falta otras evidencias.
+**57 segundos después**, `usermod` añadió la cuenta al grupo `sudo`. Tras cerrarse la sesión de `root`, el atacante volvió a entrar desde la misma IP con la cuenta recién creada.
+
+### 5. Actividad privilegiada de la nueva cuenta
+
+```bash
+grep 'sudo:' auth.log
+```
+
+![Eventos sudo de cyberjunkie con usuario de destino root y dos comandos registrados](assets/sudo.webp)
+
+El campo `USER=root` identifica la cuenta de destino. Las líneas de apertura de sesión indican que quien solicitó los privilegios fue `cyberjunkie` (UID 1002).
+
+- **06:37:57 UTC.** El registro muestra una solicitud de lectura de `/etc/shadow`. Trataría los hashes de contraseñas como potencialmente expuestos. El registro no muestra el contenido devuelto.
+- **06:39:38 UTC.** El campo `COMMAND` registra una petición de `curl` para recuperar `linper.sh`. La sesión de `sudo` se cerró un segundo después. Para confirmar la transferencia o la ejecución posterior del script harían falta registros de red o de procesos.
 
 ## MITRE ATT&CK
 
@@ -103,3 +141,7 @@ Dado que hubo acceso interactivo como `root`, trataría el servidor completo com
 ## Qué aprendí
 
 Mi primera pista fue un acceso correcto de `root` que pertenecía a otro origen. Después confundí la hora de autenticación de la cuenta nueva con el inicio de la primera sesión. Comparar IP, usuario, terminal y hora entre los dos archivos me permitió corregir ambas interpretaciones. En una investigación futura empezaría por construir esa cronología antes de atribuir una acción a una cuenta.
+
+## Laboratorio completado
+
+![Hack The Box confirma la resolución de Brutus y la obtención de 195 XP](assets/resuelto.webp)
